@@ -3,12 +3,6 @@ import mongoose, { Schema, model } from "mongoose";
 const ProfileSchema = new Schema(
   {
     fullName: { type: Schema.Types.String, requried: true },
-    gender: { type: Schema.Types.String, requried: true },
-    age: {
-      type: Schema.Types.Number,
-      min: 0,
-      required: true,
-    },
     auth: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "auth",
@@ -22,11 +16,11 @@ const ProfileSchema = new Schema(
       type: {
         type: Schema.Types.String,
         enum: ["Point"],
-        default: "Point",
+        default: null,
       },
       coordinates: {
         type: [Schema.Types.Number],
-        required: true,
+        required: false,
       },
       locationName: {
         type: Schema.Types.String,
@@ -38,44 +32,6 @@ const ProfileSchema = new Schema(
       ref: "Media",
       required: true,
     },
-    TinNumber: {
-      type: Schema.Types.Number,
-      default: 0,
-    },
-    services: [{
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Services",
-      default: null,
-    }],
-    experience: {
-      type: Schema.Types.String,
-      default: "",
-    },
-    certificate: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Media",
-      default: null,
-    },
-    businessLicense: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Media",
-      default: null,
-    },
-    insuranceCertificate: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Media",
-      default: null,
-    },
-    compensationInsurance: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Media",
-      default: null,
-    },
-    TradeLicenses: [{
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Media",
-      default: null,
-    }],
   },
   {
     timestamps: true,

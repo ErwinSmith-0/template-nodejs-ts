@@ -28,6 +28,14 @@ const AuthSchema = new Schema(
       type: Schema.Types.Boolean,
       default: false,
     },
+    isDeleted: {
+      type: Schema.Types.Boolean,
+      default: false,
+    },
+    isBlocked: {
+      type: Schema.Types.Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,

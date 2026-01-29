@@ -10,13 +10,6 @@ import { webEmailTemplate } from "../../utils/SendEmail/web-template";
 export const addContact = async (req: Request, res: Response) => {
     try {
         const { emailAddress, phoneNumber } = req.body;
-
-        if (!emailAddress || !phoneNumber) {
-            return res.status(400).json({
-                status: "error",
-                message: "Please fill all the fields (emailAddress and phoneNumber are required)",
-            });
-        }
         const insertContact = new contactsModel({
             emailAddress: emailAddress,
             phoneNumber: phoneNumber,

@@ -1,39 +1,27 @@
-import AuthConfig from "../config/authConfig";
+import AuthConfig from "../../config/authConfig";
 import { Request, Response } from "express";
-import { CustomRequest } from "../interfaces/auth";
-import { CustomError } from "../classes/CustomError";
-import ResponseUtil from "../utils/Response/responseUtils";
+import { CustomRequest } from "../../interfaces/auth";
+import { CustomError } from "../../classes/CustomError";
+import ResponseUtil from "../../utils/Response/responseUtils";
 import { hash } from "bcrypt";
-import {
-  createCustomerProfileSchema,
-  createWorkerProfileSchema,
-  loginSchema,
-  emailSchema,
-  otpVerifySchema,
-  signupSchema,
-  passowrdSchema,
-  changePassowrdSchema,
-  updateCustomerProfileSchema,
-  updateWorkerProfileSchema,
-} from "../validators/authValidators";
 import { compareSync } from "bcrypt";
-import { generateToken } from "../utils/Token";
-import { OtpModel } from "../models/otp.model";
-import { AUTH_CONSTANTS } from "../constants/messages";
-import { STATUS_CODES } from "../constants/statusCodes";
-import AuthModel from "../models/auth.model";
-import DeviceModel from "../models/devices.model";
-import helper from "../helper";
-import MediaModel from "../models/media.model";
-import ProfileModel from "../models/profile.model";
-import { OtpTypeEnums } from "../constants/enums";
+import { generateToken } from "../../utils/Token";
+import { OtpModel } from "../../models/otp.model";
+import { AUTH_CONSTANTS } from "../../constants/messages";
+import { STATUS_CODES } from "../../constants/statusCodes";
+import AuthModel from "../../models/auth.model";
+import DeviceModel from "../../models/devices.model";
+import helper from "../../helper";
+import MediaModel from "../../models/media.model";
+import ProfileModel from "../../models/profile.model";
+import { OtpTypeEnums, RoleEnums } from "../../constants/enums";
 import mongoose from "mongoose";
-import { get_full_user_profile_population_from_auth_query } from "../queries/user.queries";
-import { UPLOADS_URL } from "../config/environment";
+import { get_full_user_profile_population_from_auth_query } from "../../queries/user.queries";
+import { UPLOADS_URL } from "../../config/environment";
 
 export const signup = async (req: Request, res: Response) => {
   try {
-    let { email, password, role, deviceToken, deviceType } = signupSchema.parse(req.body);
+    let { email, password, role, deviceToken, deviceType } = req.body;
     email = email.toLowerCase().trim();
     const userExist = await AuthModel.findOne({
       email: email,
@@ -49,12 +37,23 @@ export const signup = async (req: Request, res: Response) => {
       role
     });
     helper.AuthenticationHelper.sendOTP(email, user._id, OtpTypeEnums.registaration)
-    await DeviceModel.create({
+    const device = await DeviceModel.findOneAndUpdate({
       auth: user._id,
       deviceToken,
-      deviceName: req.headers["user-agent"] || "unknown",
+    }, {
+      isLoggedIn: true,
       deviceType,
-    })
+      deviceName: req.headers["user-agent"] || "unknown",
+    });
+    if (device) {
+      await DeviceModel.create({
+        auth: user._id,
+        deviceToken,
+        deviceName: req.headers["user-agent"] || "unknown",
+        isLoggedIn: true,
+        deviceType,
+      })
+    }
     return ResponseUtil.successResponse(
       res,
       STATUS_CODES.SUCCESS,
@@ -70,7 +69,7 @@ export const signup = async (req: Request, res: Response) => {
 
 export const login = async (req: Request, res: Response) => {
   try {
-    let { email, password, deviceToken, deviceType } = loginSchema.parse(req.body);
+    let { email, password, deviceToken, deviceType } = req.body;
     email = email.toLowerCase().trim();
     const user = await AuthModel.findOne({ email }).populate(get_full_user_profile_population_from_auth_query);
 
@@ -136,7 +135,7 @@ export const login = async (req: Request, res: Response) => {
 
 export const verifyOtp = async (req: Request, res: Response) => {
   try {
-    const { otp, userId } = otpVerifySchema.parse(req.body);
+    const { otp, userId } = req.body;
     const otpRes = await OtpModel.findOne({ userId: new mongoose.Types.ObjectId(userId) });
     if (otpRes && otpRes.otp != otp) {
       throw new CustomError(STATUS_CODES.BAD_REQUEST,
@@ -182,41 +181,22 @@ export const createProfile = async (req: CustomRequest, res: Response) => {
     let insuranceCertificateMediaId: string | null = null
     let compensationInsuranceMediaId: string | null = null
     let tradeLicensesMediaIds: string[] | null = null
-    if (typeof req.body.age === "string") {
-      req.body.age = parseInt(req.body.age)
-      req.body.long = parseFloat(req.body.long)
-      req.body.lat = parseFloat(req.body.lat)
-      if (req.body.TinNumber) {
-        req.body.TinNumber = parseInt(req.body.TinNumber)
-      }
-    }
-    let { fullName, gender, age, long, lat, locationName, phoneNumber, experience, services, TinNumber }: {
-      fullName: string | undefined,
-      gender: string | undefined,
-      age: number | undefined,
-      phoneNumber: string | undefined,
-      locationName: string | undefined,
-      experience: string | undefined
-      long: number | undefined,
-      lat: number | undefined,
-      services: string[] | null
-      TinNumber: number | undefined,
-    } = {
-      fullName: undefined,
-      gender: undefined,
-      age: undefined,
-      phoneNumber: undefined,
-      experience: undefined,
-      long: undefined,
-      lat: undefined,
-      locationName: undefined,
-      services: null,
-      TinNumber: undefined,
-    };
+    // Type conversion is now handled by z.coerce in validation middleware
+    let fullName: string | undefined;
+    let gender: string | undefined;
+    let age: number | undefined;
+    let phoneNumber: string | undefined;
+    let locationName: string | undefined;
+    let experience: string | undefined;
+    let long: number | undefined;
+    let lat: number | undefined;
+    let services: string[] | null = null;
+    let TinNumber: number | undefined;
+
     if (req.role === "Customer") {
-      ({ fullName, gender, age, long, lat, locationName, phoneNumber } = createCustomerProfileSchema.parse(req.body))
+      ({ fullName, gender, age, long, lat, locationName, phoneNumber } = req.body);
     }
-    else if (req.role === "Worker") {
+    else if (req.role === RoleEnums.Vendor) {
       const certificates = files?.certificates?.[0];
       const businessLicense = files?.businessLicense?.[0];
       const insuranceCertificate = files?.insuranceCertificate?.[0];
@@ -266,7 +246,7 @@ export const createProfile = async (req: CustomRequest, res: Response) => {
       insuranceCertificateMediaId = createdMedia.find(media => media.fieldName === "insuranceCertificate")?.id || null;
       compensationInsuranceMediaId = createdMedia.find(media => media.fieldName === "compensationInsurance")?.id || null;
       tradeLicensesMediaIds = createdMedia.filter(media => media.fieldName === "TradeLicenses").map(media => media.id);
-      ({ fullName, gender, age, long, lat, locationName, phoneNumber, experience, services, TinNumber } = createWorkerProfileSchema.parse(req.body))
+      ({ fullName, gender, age, long, lat, locationName, phoneNumber, experience, services, TinNumber } = req.body)
     } else {
       throw new CustomError(STATUS_CODES.BAD_REQUEST,
         AUTH_CONSTANTS.INVALID_ROLE);
@@ -288,7 +268,7 @@ export const createProfile = async (req: CustomRequest, res: Response) => {
       size: avatar.size || 0,
     });
 
-    const coordinates: number[] = [long, lat]
+    const coordinates: number[] = [long as number, lat as number]
 
     const newProfile = new ProfileModel({
       fullName,
@@ -344,7 +324,7 @@ export const createProfile = async (req: CustomRequest, res: Response) => {
 
 export const sendOtp = async (req: Request, res: Response) => {
   try {
-    let { email } = emailSchema.parse(req.body);
+    let { email } = req.body;
     email = email.toLowerCase().trim();
     const user = await AuthModel.findOne({ email });
     if (!user) {
@@ -367,7 +347,7 @@ export const sendOtp = async (req: Request, res: Response) => {
 };
 export const forgetAccount = async (req: Request, res: Response) => {
   try {
-    let { email } = emailSchema.parse(req.body);
+    let { email } = req.body;
     email = email.toLowerCase().trim();
     const user = await AuthModel.findOne({ email });
     if (!user) {
@@ -398,7 +378,7 @@ export const forgetAccount = async (req: Request, res: Response) => {
 };
 export const forgetPassword = async (req: CustomRequest, res: Response) => {
   try {
-    let { password } = passowrdSchema.parse(req.body);
+    let { password } = req.body;
     const { authId } = req;
     const user = await AuthModel.findById(authId);
     if (!user) {
@@ -427,7 +407,7 @@ export const forgetPassword = async (req: CustomRequest, res: Response) => {
 };
 export const changePassword = async (req: CustomRequest, res: Response) => {
   try {
-    let { oldPassword, newPassword } = changePassowrdSchema.parse(req.body);
+    let { oldPassword, newPassword } = req.body;
     const { authId } = req;
     const user = await AuthModel.findById(authId);
     if (!user) {
@@ -534,7 +514,7 @@ export const updaeProfile = async (req: CustomRequest, res: Response) => {
     // if (req.role === "Customer") {
     //   ({ fullName, gender, age, long, lat, locationName, phoneNumber } = updateCustomerProfileSchema.parse(req.body))
     // }
-    else if (req.role === "Worker") {
+    else if (req.role === RoleEnums.Vendor) {
       const certificates = files?.certificates?.[0];
       const businessLicense = files?.businessLicense?.[0];
       const insuranceCertificate = files?.insuranceCertificate?.[0];

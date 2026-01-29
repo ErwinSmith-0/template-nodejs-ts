@@ -8,10 +8,10 @@ import swaggerUi from 'swagger-ui-express';
 import swaggerOptions from "./config/swagger";
 import express, { Request, Response } from "express";
 import { API_PREFIX } from "./config/environment";
-import authRoutes from "./routes/auth.routes";
-import adminMiscRoutes from "./routes/admin/misc.routes";
-import miscRoutes from "./routes/misc.routes";
-import webRoutes from "./routes/web/general.routes";
+import userRoutes from "./routes/user";
+import adminRoutes from "./routes/admin";
+import customerRoutes from "./routes/customer";
+import vendorRoutes from "./routes/vendor";
 
 dotenv.config();
 
@@ -37,12 +37,13 @@ morganBody(app, {
 });
 
 // Routes
-app.use(`${API_PREFIX}/auth`, authRoutes);
-// misc routes
-app.use(`${API_PREFIX}/misc`, miscRoutes);
-// admin routes
-app.use(`${API_PREFIX}/admin`, adminMiscRoutes);
-// web routes
-app.use(`/api`, webRoutes);
+// User routes (auth and general)
+app.use(`${API_PREFIX}/user`, userRoutes);
+// Admin routes
+app.use(`${API_PREFIX}/admin`, adminRoutes);
+// Customer routes
+app.use(`${API_PREFIX}/customer`, customerRoutes);
+// Vendor routes
+app.use(`${API_PREFIX}/vendor`, vendorRoutes);
 
 export default app;

@@ -1,7 +1,8 @@
 export const RoleEnums = {
     Admin: "Admin",
-    Worker: "Worker",
+    Vendor: "Vendor",
     Customer: "Customer",
+    Guest: "Guest",
 } as const
 export const DeviceTypeEnums = {
     Android: "Android",
