@@ -1,8 +1,9 @@
 import { Router } from "express";
+import businessProfileRoutes from "./business-profile.routes";
 
 const router = Router();
 
-// Vendor routes will be added here
-// Example: router.use("/services", vendorServicesRoutes);
+// Vendor routes
+router.use("/business-profile", businessProfileRoutes);
 
 export default router;

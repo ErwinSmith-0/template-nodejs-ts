@@ -36,6 +36,10 @@ const AuthSchema = new Schema(
       type: Schema.Types.Boolean,
       default: false,
     },
+    isSubscriptionActive: {
+      type: Schema.Types.Boolean,
+      default: true,
+    },
   },
   {
     timestamps: true,

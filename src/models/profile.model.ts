@@ -32,6 +32,11 @@ const ProfileSchema = new Schema(
       ref: "Media",
       required: true,
     },
+    business: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Business",
+      required: false,
+    },
   },
   {
     timestamps: true,

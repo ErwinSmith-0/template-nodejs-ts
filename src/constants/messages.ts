@@ -29,3 +29,13 @@ export const WEB_CONSTANTS = {
   CONTACT_FORM: "Contact Form",
   CONTACT_ADDED_SUCCESSFULLY: "Contact Added Successfully"
 }
+
+export const BUSINESS_CONSTANTS = {
+  BUSINESS_PROFILE_CREATED: "Business profile created successfully",
+  BUSINESS_PROFILE_UPDATED: "Business profile updated successfully",
+  BUSINESS_PROFILE_FETCHED: "Business profile fetched successfully",
+  BUSINESS_PROFILE_NOT_FOUND: "Business profile not found",
+  BUSINESS_PROFILE_PICTURE_REQUIRED: "Business profile picture is required",
+  USER_PROFILE_NOT_FOUND: "User profile not found. Please create a user profile first",
+  BUSINESS_ALREADY_EXISTS: "Business profile already exists for this user",
+}

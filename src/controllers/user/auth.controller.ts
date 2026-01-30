@@ -45,7 +45,7 @@ export const signup = async (req: Request, res: Response) => {
       deviceType,
       deviceName: req.headers["user-agent"] || "unknown",
     });
-    if (device) {
+    if (!device) {
       await DeviceModel.create({
         auth: user._id,
         deviceToken,
@@ -90,13 +90,22 @@ export const login = async (req: Request, res: Response) => {
     });
 
     delete user.password;
-
-    await DeviceModel.create({
+    const device = await DeviceModel.findOneAndUpdate({
       auth: user._id,
       deviceToken,
-      deviceName: req.headers["user-agent"] || "unknown",
+    }, {
       deviceType,
+      deviceName: req.headers["user-agent"] || "unknown",
     })
+    if (!device) {
+      await DeviceModel.create({
+        auth: user._id,
+        deviceToken,
+        deviceName: req.headers["user-agent"] || "unknown",
+        isLoggedIn: true,
+        deviceType,
+      })
+    }
     if (!user.isVerified) {
       helper.AuthenticationHelper.sendOTP(email, user._id, OtpTypeEnums.registaration)
       return ResponseUtil.successResponse(
@@ -176,87 +185,14 @@ export const createProfile = async (req: CustomRequest, res: Response) => {
     // const { fullName, age, gender, phoneNumber,long,lat } = createProfileSchema.parse(req.body);
     const files = req.files as { [fieldname: string]: Express.Multer.File[] };
     const avatar = files?.avatar?.[0];
-    let certificateMediaId: string | null = null
-    let businessLicenseMediaId: string | null = null
-    let insuranceCertificateMediaId: string | null = null
-    let compensationInsuranceMediaId: string | null = null
-    let tradeLicensesMediaIds: string[] | null = null
-    // Type conversion is now handled by z.coerce in validation middleware
-    let fullName: string | undefined;
-    let gender: string | undefined;
-    let age: number | undefined;
-    let phoneNumber: string | undefined;
-    let locationName: string | undefined;
-    let experience: string | undefined;
-    let long: number | undefined;
-    let lat: number | undefined;
-    let services: string[] | null = null;
-    let TinNumber: number | undefined;
 
-    if (req.role === "Customer") {
-      ({ fullName, gender, age, long, lat, locationName, phoneNumber } = req.body);
-    }
-    else if (req.role === RoleEnums.Vendor) {
-      const certificates = files?.certificates?.[0];
-      const businessLicense = files?.businessLicense?.[0];
-      const insuranceCertificate = files?.insuranceCertificate?.[0];
-      const compensationInsurance = files?.compensationInsurance?.[0];
-      const TradeLicenses = files?.TradeLicenses;
-      const mediaDocuments: any[] = [];
-      [
-        { file: certificates, fieldname: "certificates" },
-        { file: businessLicense, fieldname: "businessLicense" },
-        { file: insuranceCertificate, fieldname: "insuranceCertificate" },
-        { file: compensationInsurance, fieldname: "compensationInsurance" }
-      ].forEach(({ file, fieldname }) => {
-        if (file) {
-          mediaDocuments.push({
-            type: "Document",
-            mimeType: file.mimetype || "application/pdf",
-            fieldName: fieldname,
-            fileName: file.filename || "filename",
-            originalName: file.originalname || "originalname",
-            url: UPLOADS_URL + file.filename || "",
-            size: file.size || 0,
-          });
-        }
-      });
-
-      // Add multiple trade licenses
-      if (TradeLicenses && TradeLicenses.length > 0) {
-        TradeLicenses.forEach(license => {
-          mediaDocuments.push({
-            type: "Document",
-            mimeType: license.mimetype || "application/pdf",
-            fieldName: "TradeLicenses",
-            fileName: license.filename || "filename",
-            originalName: license.originalname || "originalname",
-            url: UPLOADS_URL + license.filename || "",
-            size: license.size || 0,
-          });
-        });
-      }
-
-      // Create all media documents at once
-      const createdMedia = await MediaModel.create(mediaDocuments);
-
-      // Extract specific media IDs
-      certificateMediaId = createdMedia.find(media => media.fieldName === "certificates")?.id || null;
-      businessLicenseMediaId = createdMedia.find(media => media.fieldName === "businessLicense")?.id || null;
-      insuranceCertificateMediaId = createdMedia.find(media => media.fieldName === "insuranceCertificate")?.id || null;
-      compensationInsuranceMediaId = createdMedia.find(media => media.fieldName === "compensationInsurance")?.id || null;
-      tradeLicensesMediaIds = createdMedia.filter(media => media.fieldName === "TradeLicenses").map(media => media.id);
-      ({ fullName, gender, age, long, lat, locationName, phoneNumber, experience, services, TinNumber } = req.body)
-    } else {
-      throw new CustomError(STATUS_CODES.BAD_REQUEST,
-        AUTH_CONSTANTS.INVALID_ROLE);
-    }
     if (!avatar) {
-
       throw new CustomError(
         STATUS_CODES.BAD_REQUEST,
         AUTH_CONSTANTS.USER_AVATAR_REQUIRED);
     }
+    const { fullName, gender, age, long, lat, locationName, phoneNumber, experience, services } = req.body
+    const coordinates: number[] = [long as number, lat as number]
 
     const avatarMedia = await MediaModel.create({
       type: "Image",
@@ -267,8 +203,6 @@ export const createProfile = async (req: CustomRequest, res: Response) => {
       url: UPLOADS_URL + avatar.filename || "",
       size: avatar.size || 0,
     });
-
-    const coordinates: number[] = [long as number, lat as number]
 
     const newProfile = new ProfileModel({
       fullName,
@@ -281,15 +215,9 @@ export const createProfile = async (req: CustomRequest, res: Response) => {
         coordinates: coordinates, // [longitude, latitude]
         locationName: locationName || "",
       },
-      TinNumber: TinNumber || null,
       services: services || null,
       experience: experience || "",
       profilePicture: avatarMedia._id,
-      certificate: certificateMediaId,
-      businessLicense: businessLicenseMediaId,
-      insuranceCertificate: insuranceCertificateMediaId,
-      compensationInsurance: compensationInsuranceMediaId,
-      TradeLicenses: tradeLicensesMediaIds
     });
     const [user, savedProfile] = await Promise.all([
       AuthModel.findByIdAndUpdate((
@@ -460,132 +388,54 @@ export const getUserProfile = async (req: CustomRequest, res: Response) => {
   }
 };
 
-export const updaeProfile = async (req: CustomRequest, res: Response) => {
+export const updateProfile = async (req: CustomRequest, res: Response) => {
   try {
     const { authId } = req
     const getUser = await AuthModel.findById((
       authId
-    )).populate("Profile")
+    )).populate(get_full_user_profile_population_from_auth_query)
     if (!authId) {
       throw new CustomError(STATUS_CODES.NOT_FOUND, AUTH_CONSTANTS.USER_NOT_FOUND);
     }
     if (!getUser || !getUser.profile) {
       throw new CustomError(STATUS_CODES.NOT_FOUND, AUTH_CONSTANTS.USER_NOT_FOUND);
     }
-    // const { fullName, age, gender, phoneNumber,long,lat } = createProfileSchema.parse(req.body);
+    const userProfile = getUser.profile as any;
+    let { fullName, phoneNumber, long, lat, locationName } = req.body;
+    if (req.body.long) long = parseFloat(req.body.long)
+    if (req.body.lat) lat = parseFloat(req.body.lat)
+    if (!fullName) fullName = userProfile.fullName
+    if (!phoneNumber) phoneNumber = userProfile.phoneNumber
+    if (!long) long = userProfile.location?.coordinates?.[0]
+    if (!lat) lat = userProfile.location?.coordinates?.[1]
+    if (!locationName) locationName = userProfile.location?.locationName
     const files = req.files as { [fieldname: string]: Express.Multer.File[] };
     const avatar = files?.avatar?.[0];
-    let certificateMediaId: string | null = null
-    let businessLicenseMediaId: string | null = null
-    let insuranceCertificateMediaId: string | null = null
-    let compensationInsuranceMediaId: string | null = null
-    let tradeLicensesMediaIds: string[] | null = null
-    if (typeof req.body.age === "string") {
-      req.body.age = parseInt(req.body.age)
-      req.body.long = parseFloat(req.body.long)
-      req.body.lat = parseFloat(req.body.lat)
-      if (req.body.TinNumber) {
-        req.body.TinNumber = parseInt(req.body.TinNumber)
-      }
-    }
-    // let { fullName, gender, age, long, lat, locationName, phoneNumber, experience, services, TinNumber }: {
-    //   fullName: string,
-    //   gender: string,
-    //   age: number,
-    //   phoneNumber: string,
-    //   locationName: string,
-    //   experience: string
-    //   long: number,
-    //   lat: number,
-    //   services: string[]
-    //   TinNumber: number,
-    // } = {
-    //   fullName: getUser.profile.fullName
-    //   gender: getUser
-    //   age: getUser
-    //   phoneNumber: getUser
-    //   experience: getUser
-    //   long: getUser
-    //   lat: getUser
-    //   locationName: getUser
-    //   services: getUser
-    //   TinNumber: getUser
-    // };
-    // if (req.role === "Customer") {
-    //   ({ fullName, gender, age, long, lat, locationName, phoneNumber } = updateCustomerProfileSchema.parse(req.body))
-    // }
-    else if (req.role === RoleEnums.Vendor) {
-      const certificates = files?.certificates?.[0];
-      const businessLicense = files?.businessLicense?.[0];
-      const insuranceCertificate = files?.insuranceCertificate?.[0];
-      const compensationInsurance = files?.compensationInsurance?.[0];
-      const TradeLicenses = files?.TradeLicenses;
-      const mediaDocuments: any[] = [];
-      [
-        { file: certificates, fieldname: "certificates" },
-        { file: businessLicense, fieldname: "businessLicense" },
-        { file: insuranceCertificate, fieldname: "insuranceCertificate" },
-        { file: compensationInsurance, fieldname: "compensationInsurance" }
-      ].forEach(({ file, fieldname }) => {
-        if (file) {
-          mediaDocuments.push({
-            type: "Document",
-            mimeType: file.mimetype || "application/pdf",
-            fieldName: fieldname,
-            fileName: file.filename || "filename",
-            originalName: file.originalname || "originalname",
-            url: UPLOADS_URL + file.filename || "",
-            size: file.size || 0,
-          });
-        }
+    let avatarMediaId = userProfile.profilePicture as any;
+    if (avatar) {
+      const avatarMedia = await MediaModel.create({
+        type: "Image",
+        mimeType: avatar.mimetype || "jpeg",
+        fieldName: avatar.fieldname || "fieldName",
+        fileName: avatar.filename || "filename",
+        originalName: avatar.originalname || "originalname",
+        url: UPLOADS_URL + avatar.filename || "",
+        size: avatar.size || 0,
       });
-
-      // Add multiple trade licenses
-      if (TradeLicenses && TradeLicenses.length > 0) {
-        TradeLicenses.forEach(license => {
-          mediaDocuments.push({
-            type: "Document",
-            mimeType: license.mimetype || "application/pdf",
-            fieldName: "TradeLicenses",
-            fileName: license.filename || "filename",
-            originalName: license.originalname || "originalname",
-            url: UPLOADS_URL + license.filename || "",
-            size: license.size || 0,
-          });
-        });
-      }
-
-      // Create all media documents at once
-      const createdMedia = await MediaModel.create(mediaDocuments);
-
-      // Extract specific media IDs
-      certificateMediaId = createdMedia.find(media => media.fieldName === "certificates")?.id || null;
-      businessLicenseMediaId = createdMedia.find(media => media.fieldName === "businessLicense")?.id || null;
-      insuranceCertificateMediaId = createdMedia.find(media => media.fieldName === "insuranceCertificate")?.id || null;
-      compensationInsuranceMediaId = createdMedia.find(media => media.fieldName === "compensationInsurance")?.id || null;
-      tradeLicensesMediaIds = createdMedia.filter(media => media.fieldName === "TradeLicenses").map(media => media.id);
-      // ({ fullName, gender, age, long, lat, locationName, phoneNumber, experience, services, TinNumber } = updateWorkerProfileSchema.parse(req.body))
-    } else {
-      throw new CustomError(STATUS_CODES.BAD_REQUEST,
-        AUTH_CONSTANTS.INVALID_ROLE);
-    }
-    if (!avatar) {
-
-      throw new CustomError(
-        STATUS_CODES.BAD_REQUEST,
-        AUTH_CONSTANTS.USER_AVATAR_REQUIRED);
+      avatarMediaId = avatarMedia._id;
     }
 
-    const avatarMedia = await MediaModel.create({
-      type: "Image",
-      mimeType: req.file?.mimetype || "jpeg",
-      fieldName: req.file?.fieldname || "fieldName",
-      fileName: req.file?.filename || "filename",
-      originalName: req.file?.originalname || "originalname",
-      url: UPLOADS_URL! + req.file?.filename || "",
-      size: req.file?.size || 0,
+
+    const newProfile = await ProfileModel.findByIdAndUpdate(userProfile._id, {
+      fullName,
+      phoneNumber,
+      location: {
+        type: "Point",
+        coordinates: [long, lat],
+        locationName: locationName || "",
+      },
+      profilePicture: avatarMediaId,
     });
-
     // const coordinates: number[]
     // if (long && lat) {
     //   coordinates = [long, lat]

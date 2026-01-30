@@ -14,7 +14,6 @@ import { handleMediaFilesLocal } from "../../utils/Mutlipart";
 import { checkDefaultToken } from "../../middleware/check-default-token.middleware";
 import { checkUserAuth } from "../../middleware/check-user-auth.middleware";
 import { validate } from "../../middleware/validate.middleware";
-import { validateConditional } from "../../middleware/validate-conditional.middleware";
 import {
   signupSchema,
   loginSchema,
@@ -22,12 +21,9 @@ import {
   emailSchema,
   passowrdSchema,
   changePassowrdSchema,
-  createCustomerProfileSchema,
-  createWorkerProfileSchema,
-  updateCustomerProfileSchema,
-  updateWorkerProfileSchema,
+  updateUserProfileSchema,
+  createUserProfileSchema,
 } from "../../validators/auth.validator";
-import { RoleEnums } from "../../constants/enums";
 
 const router = Router();
 
@@ -42,7 +38,7 @@ router.post(
   handleMediaFilesLocal.fields([
     { name: "avatar", maxCount: 1 },
   ]),
-  validate(createCustomerProfileSchema),
+  validate(createUserProfileSchema),
   createProfile
 );
 
@@ -73,13 +69,8 @@ router.post(
   checkUserAuth,
   handleMediaFilesLocal.fields([
     { name: "avatar", maxCount: 1 },
-    { name: "certificates", maxCount: 1 },
-    { name: "businessLicense", maxCount: 1 },
-    { name: "insuranceCertificate", maxCount: 1 },
-    { name: "compensationInsurance", maxCount: 1 },
-    { name: "TradeLicenses", maxCount: 10 }
   ]),
-  validate(updateCustomerProfileSchema),
+  validate(updateUserProfileSchema),
   getUserProfile
 );
 
